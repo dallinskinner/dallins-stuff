@@ -50,6 +50,15 @@ export function Desktop() {
 
   const close = useCallback(
     (path: string) => {
+      // Closing either end of a connection ends it, so ask first.
+      const partners = new Set(
+        connections.connections.flatMap((c) => (c.from === path ? [c.to] : c.to === path ? [c.from] : [])),
+      )
+      if (partners.size > 0) {
+        const labelOf = (app: string) => resolvePath(app)?.node.label ?? app
+        const names = new Intl.ListFormat('en').format([...partners].map(labelOf))
+        if (!window.confirm(`${labelOf(path)} is connected to ${names}. Close it and disconnect?`)) return
+      }
       closeApp(path)
       const remaining = zOrder.filter((p) => p !== path)
       setOpenPaths((prev) => prev.filter((p) => p !== path))
@@ -59,7 +68,7 @@ export function Desktop() {
         navigate(next ? `${APPS_PREFIX}${next}` : '/', { replace: true })
       }
     },
-    [zOrder, focusedPath, navigate, closeApp],
+    [zOrder, focusedPath, navigate, closeApp, connections.connections],
   )
 
   const manager = useMemo(

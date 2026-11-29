@@ -12,29 +12,27 @@ interface InputSlotProps {
 }
 
 /** The shared look of an input another app can feed: either the app's own controls plus Connect, or the
- *  live source with a button to disconnect it. */
+ *  live source, with a menu to go to it or disconnect. */
 export function InputSlot({ label, input, children }: InputSlotProps) {
   const { source, sources, waiting, notice } = input
 
   return (
     <div className={styles.slot}>
-      {label && <span className="ui-group-label">{label}</span>}
+      {label && <span className={`ui-group-label ${styles.label}`}>{label}</span>}
       {source ? (
-        <div className={styles.link}>
-          <button
-            type="button"
-            data-size="sm"
-            className={styles.source}
-            onClick={input.showSource}
-            title={waiting ? `Waiting for ${source.label}` : `Connected to ${source.label}: show it`}
-          >
-            <span className={styles.dot} data-waiting={waiting ? '' : undefined} aria-hidden="true" />
-            {source.label}
+        <Dropdown
+          label={source.label}
+          adornment={<span className={styles.dot} data-waiting={waiting ? '' : undefined} aria-hidden="true" />}
+          title={waiting ? `Waiting for ${source.label}` : `Connected to ${source.label}`}
+          floating
+        >
+          <button type="button" onClick={input.showSource}>
+            Go to
           </button>
-          <button type="button" data-size="sm" onClick={input.disconnect} aria-label={`Disconnect ${source.label}`} title="Disconnect">
-            ×
+          <button type="button" onClick={input.disconnect}>
+            Disconnect
           </button>
-        </div>
+        </Dropdown>
       ) : (
         <>
           {children}

@@ -549,7 +549,7 @@ export function DitherApp() {
                   }}
                 >
                   <option value="" disabled>
-                    Load a preset&hellip;
+                    Presets&hellip;
                   </option>
                   {PALETTES.map(({ label }, i) => (
                     <option key={label} value={i}>

@@ -4,6 +4,10 @@ import styles from './Dropdown.module.css'
 
 interface DropdownProps {
   label: string
+  /** Shown inside the button, before the label. */
+  adornment?: React.ReactNode
+  /** Tooltip for the button. */
+  title?: string
   children: React.ReactNode
   /** 'menu' styles children as a list of items and closes after one is clicked; 'panel' is a free-form popover that stays open. */
   variant?: 'menu' | 'panel'
@@ -17,7 +21,7 @@ interface DropdownProps {
 }
 
 /** A button that toggles a popover below it, closing on any pointerdown outside. */
-export function Dropdown({ label, children, variant = 'menu', align = 'left', fullWidth = false, disabled = false, icon, floating = false }: DropdownProps) {
+export function Dropdown({ label, adornment, title, children, variant = 'menu', align = 'left', fullWidth = false, disabled = false, icon, floating = false }: DropdownProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -90,7 +94,8 @@ export function Dropdown({ label, children, variant = 'menu', align = 'left', fu
           <span className="ui-icon" style={{ '--icon': `url(${icon})` } as React.CSSProperties} />
         </button>
       ) : (
-        <button type="button" ref={triggerRef} className={styles.trigger} data-chevron aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}>
+        <button type="button" ref={triggerRef} className={styles.trigger} data-chevron title={title} aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}>
+          {adornment}
           {label}
         </button>
       )}

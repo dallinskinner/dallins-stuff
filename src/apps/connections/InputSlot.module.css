@@ -5,21 +5,20 @@
   gap: 8px;
 }
 
-.link {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+/* A heading takes its own row, leaving the controls together beneath it. */
+.label {
+  flex-basis: 100%;
 }
 
-/* Doubled to out-rank the standard button's display. */
-.source.source {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* A select gives up width so that Connect stays beside it in a narrow panel. */
+.slot > select {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .dot {
+  display: inline-block;
+  margin-right: 8px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
