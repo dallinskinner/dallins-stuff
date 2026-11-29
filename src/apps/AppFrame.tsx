@@ -1,8 +1,10 @@
 import type { ReactNode, Ref } from 'react'
+import { useFollowerApps } from '../desktop/connections'
+import { FollowerList } from './connections/FollowerList'
 import styles from './AppFrame.module.css'
 
 interface AppFrameProps {
-  /** Toolbar along the top edge; items sit in a row and wrap. */
+  /** Toolbar along the top edge; items sit in a row and wrap. Apps following this one are listed at its right end. */
   top?: ReactNode
   /** Toolbar along the bottom edge. */
   bottom?: ReactNode
@@ -40,10 +42,19 @@ export function AppFrame({
   className,
   children,
 }: AppFrameProps) {
+  const followers = useFollowerApps()
+  // An app with no toolbar of its own gets one while something is following it.
+  const hasTop = Boolean(top) || followers.length > 0
+
   return (
     <div className={className ? `${styles.frame} ${className}` : styles.frame}>
-      {top && <div className={styles.top}>{top}</div>}
-      <div className={styles.middle} data-no-top={top ? undefined : ''} data-no-bottom={bottom ? undefined : ''}>
+      {hasTop && (
+        <div className={styles.top}>
+          {top}
+          {followers.length > 0 && <FollowerList followers={followers} />}
+        </div>
+      )}
+      <div className={styles.middle} data-no-top={hasTop ? undefined : ''} data-no-bottom={bottom ? undefined : ''}>
         {left && (
           <div className={styles.left} style={leftWidth ? { width: leftWidth } : undefined}>
             {left}

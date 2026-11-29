@@ -21,6 +21,7 @@ interface ConnectionsValue {
   unpublish: (from: string, type: ChannelType) => void
   /** Apps whose registry entry `provides` this type. */
   sourcesFor: (type: ChannelType) => AppTarget[]
+  labelOf: (path: string) => string
 }
 
 export const ConnectionsContext = createContext<ConnectionsValue>({
@@ -32,6 +33,7 @@ export const ConnectionsContext = createContext<ConnectionsValue>({
   publish: () => {},
   unpublish: () => {},
   sourcesFor: () => [],
+  labelOf: (path) => path,
 })
 
 const keyOf = (path: string, type: ChannelType) => `${path}|${type}`
@@ -51,7 +53,11 @@ function wouldLoop(connections: Connection[], from: string, to: string, type: Ch
 }
 
 /** The window manager's side: holds every connection. `closeApp` must be called when a window closes. */
-export function useConnectionState(openApp: (path: string) => void, sourcesFor: ConnectionsValue['sourcesFor']) {
+export function useConnectionState(
+  openApp: (path: string) => void,
+  sourcesFor: ConnectionsValue['sourcesFor'],
+  labelOf: ConnectionsValue['labelOf'],
+) {
   const [connections, setConnections] = useState<Connection[]>([])
   const [outputs, setOutputs] = useState<Record<string, unknown>>({})
   const [notices, setNotices] = useState<Record<string, string>>({})
@@ -88,19 +94,18 @@ export function useConnectionState(openApp: (path: string) => void, sourcesFor: 
   const closeApp = useCallback(
     (path: string) => {
       const orphaned = connections.filter((c) => c.from === path && c.to !== path)
-      const labelFor = (type: ChannelType) => sourcesFor(type).find((source) => source.path === path)?.label ?? 'The source'
       setConnections((prev) => prev.filter((c) => c.from !== path && c.to !== path))
       setNotices((prev) => ({
         ...without(prev, (key) => key.startsWith(`${path}|`)),
-        ...Object.fromEntries(orphaned.map((c) => [keyOf(c.to, c.type), `${labelFor(c.type)} was closed`])),
+        ...Object.fromEntries(orphaned.map((c) => [keyOf(c.to, c.type), `${labelOf(path)} was closed`])),
       }))
     },
-    [connections, sourcesFor],
+    [connections, labelOf],
   )
 
   const value = useMemo(
-    () => ({ connections, outputs, notices, connect, disconnect, publish, unpublish, sourcesFor }),
-    [connections, outputs, notices, connect, disconnect, publish, unpublish, sourcesFor],
+    () => ({ connections, outputs, notices, connect, disconnect, publish, unpublish, sourcesFor, labelOf }),
+    [connections, outputs, notices, connect, disconnect, publish, unpublish, sourcesFor, labelOf],
   )
 
   return { value, closeApp }
@@ -111,6 +116,28 @@ export function useFollowers(type: ChannelType): number {
   const { path } = useWindowFocus()
   const { connections } = useContext(ConnectionsContext)
   return connections.filter((c) => c.from === path && c.type === type).length
+}
+
+export interface Follower extends AppTarget {
+  /** Brings the following app's window forward. */
+  show: () => void
+  /** Ends everything it follows from this app. */
+  disconnect: () => void
+}
+
+/** The apps following any of this app's outputs. */
+export function useFollowerApps(): Follower[] {
+  const { path } = useWindowFocus()
+  const { focus } = useWindowManager()
+  const { connections, disconnect, labelOf } = useContext(ConnectionsContext)
+  const outgoing = connections.filter((c) => c.from === path)
+
+  return [...new Set(outgoing.map((c) => c.to))].map((to) => ({
+    path: to,
+    label: labelOf(to),
+    show: () => focus(to),
+    disconnect: () => outgoing.filter((c) => c.to === to).forEach((c) => disconnect(to, c.type)),
+  }))
 }
 
 /** Publishes this app's current `type` output; followers update whenever it changes. Pass undefined while there's none. */

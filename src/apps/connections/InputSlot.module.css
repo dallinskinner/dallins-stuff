@@ -16,6 +16,15 @@
   min-width: 0;
 }
 
+/* Sits at the right end of a toolbar, wherever the other items stop. */
+.followers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .dot {
   display: inline-block;
   margin-right: 8px;

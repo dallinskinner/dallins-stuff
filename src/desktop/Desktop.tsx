@@ -9,6 +9,8 @@ import styles from './Desktop.module.css'
 
 const APPS_PREFIX = '/apps/'
 
+const labelOf = (path: string) => resolvePath(path)?.node.label ?? path
+
 export function Desktop() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -46,7 +48,7 @@ export function Desktop() {
     setZOrder((prev) => (prev.includes(path) ? prev : [...prev.slice(0, -1), path, ...prev.slice(-1)]))
   }, [])
 
-  const { value: connections, closeApp } = useConnectionState(openBehind, appsProviding)
+  const { value: connections, closeApp } = useConnectionState(openBehind, appsProviding, labelOf)
 
   const close = useCallback(
     (path: string) => {
@@ -55,7 +57,6 @@ export function Desktop() {
         connections.connections.flatMap((c) => (c.from === path ? [c.to] : c.to === path ? [c.from] : [])),
       )
       if (partners.size > 0) {
-        const labelOf = (app: string) => resolvePath(app)?.node.label ?? app
         const names = new Intl.ListFormat('en').format([...partners].map(labelOf))
         if (!window.confirm(`${labelOf(path)} is connected to ${names}. Close it and disconnect?`)) return
       }
