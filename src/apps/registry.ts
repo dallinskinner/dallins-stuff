@@ -1,5 +1,9 @@
 import type { ComponentType } from 'react'
 import type { AppMessageType } from './messages'
+import type { ChannelType } from './connections/channels'
+import { DemoSourceApp } from './connections/DemoSourceApp'
+import { DemoPaletteApp } from './connections/DemoPaletteApp'
+import { DemoEffectApp } from './connections/DemoEffectApp'
 import { AboutApp } from './AboutApp'
 import { ProjectsApp } from './ProjectsApp'
 import { ContactApp } from './ContactApp'
@@ -33,6 +37,8 @@ export interface AppDefinition {
   defaultSize?: { width: number; height: number }
   /** Message types this app can receive from other apps (see `messages.ts`); senders offer it as a target for these. */
   accepts?: AppMessageType[]
+  /** Live outputs other apps can connect to (see `connections/channels.ts`). */
+  provides?: ChannelType[]
 }
 
 export const apps: AppDefinition[] = [
@@ -58,6 +64,15 @@ export const apps: AppDefinition[] = [
       { id: 'typography', label: 'Typography', icon: documentIcon, component: TypographyApp },
       { id: 'ui-components', label: 'UI Components', icon: documentIcon, component: UiComponentsApp, windowMaxWidth: 760 },
       { id: 'file-standard', label: 'Files', icon: documentIcon, component: FileStandardApp, windowMaxWidth: 760 },
+      {
+        id: 'connections',
+        label: 'Connections',
+        children: [
+          { id: 'source', label: 'Demo Source', icon: documentIcon, component: DemoSourceApp, provides: ['palette', 'live-video'] },
+          { id: 'palette', label: 'Demo Palette', icon: documentIcon, component: DemoPaletteApp, provides: ['palette'] },
+          { id: 'effect', label: 'Demo Effect', icon: documentIcon, component: DemoEffectApp },
+        ],
+      },
     ],
   },
 ]
@@ -82,16 +97,20 @@ export function resolvePath(path: string): ResolvedApp | undefined {
   return node ? { node, path: segments.join('/') } : undefined
 }
 
-/** Every leaf app that accepts `type`, with its full path. */
-export function appsAccepting(type: AppMessageType): { path: string; label: string }[] {
+/** Every leaf app matching `matches`, with its full path. */
+function leavesWhere(matches: (node: AppDefinition) => boolean): { path: string; label: string }[] {
   const found: { path: string; label: string }[] = []
   function walk(nodes: AppDefinition[], prefix: string) {
     for (const node of nodes) {
       const path = prefix ? `${prefix}/${node.id}` : node.id
       if (node.children) walk(node.children, path)
-      else if (node.accepts?.includes(type)) found.push({ path, label: node.label })
+      else if (matches(node)) found.push({ path, label: node.label })
     }
   }
   walk(apps, '')
   return found
 }
+
+export const appsAccepting = (type: AppMessageType) => leavesWhere((node) => node.accepts?.includes(type) ?? false)
+
+export const appsProviding = (type: ChannelType) => leavesWhere((node) => node.provides?.includes(type) ?? false)

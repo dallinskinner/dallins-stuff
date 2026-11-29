@@ -1,0 +1,38 @@
+.slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ui-label-size);
+  font-variation-settings: var(--ui-font-variation);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Hollow until the first data arrives. */
+.dot[data-waiting] {
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  background: transparent;
+}
+
+.notice {
+  font-size: var(--ui-label-size);
+  font-variation-settings: var(--ui-font-variation);
+  opacity: 0.7;
+}
+
+.notice:empty {
+  display: none;
+}
