@@ -6,6 +6,8 @@ import type { AnimatedImage } from './animatedImage'
 import { decodeAnimatedImage } from './animatedImage'
 import { parsePreset, serializePreset } from './presetFile'
 import { AppFrame } from '../AppFrame'
+import { FileBar } from '../files/FileBar'
+import { downloadBlob, fileBaseName } from '../files/fileUtils'
 import styles from './DitherApp.module.css'
 
 /** Longest side of the output canvas; larger sources are scaled down to this. */
@@ -74,15 +76,6 @@ function effectiveScale(source: Source, wanted: number): number {
   return Math.max(1, Math.min(wanted, Math.floor(MAX_OUTPUT_PIXELS / longest)))
 }
 
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
 export function DitherApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rendererRef = useRef<DitherRenderer | null>(null)
@@ -97,6 +90,7 @@ export function DitherApp() {
   const outputScaleRef = useRef(outputScale)
   const [speed, setSpeed] = useState(1)
   const speedRef = useRef(speed)
+  const [name, setName] = useState('dither')
   const [sourceLabel, setSourceLabel] = useState<string | null>(null)
   const [sourceSize, setSourceSize] = useState<{ width: number; height: number; fit: number } | null>(null)
   const [exportsOnce, setExportsOnce] = useState(false)
@@ -189,7 +183,7 @@ export function DitherApp() {
     setMessage(null)
   }
 
-  function loadVideo(video: HTMLVideoElement, kind: Source['kind'], label: string, url?: string) {
+  function loadVideo(video: HTMLVideoElement, kind: Source['kind'], label: string, url: string | undefined, onLoad: () => void, onError: () => void) {
     const loadId = loadIdRef.current
     video.muted = true
     video.loop = kind === 'file-video'
@@ -197,43 +191,65 @@ export function DitherApp() {
     video.onloadedmetadata = () => {
       applySource(video, video.videoWidth, video.videoHeight, kind, label, url)
       void video.play()
+      onLoad()
     }
     // Ignore errors from a load that a newer file or source has since replaced.
     video.onerror = () => {
-      if (loadId === loadIdRef.current) setMessage(`Couldn't play ${label}.`)
+      if (loadId === loadIdRef.current) onError()
     }
   }
 
-  function loadFile(file: File) {
+  /** Resolves once the file is on screen; rejects if it can't be used. */
+  function loadFile(file: File): Promise<void> {
     const loadId = ++loadIdRef.current
     const url = URL.createObjectURL(file)
     if (file.type.startsWith('video/')) {
-      const video = document.createElement('video')
-      loadVideo(video, 'file-video', file.name, url)
-      video.src = url
-    } else if (file.type === 'image/gif' || file.type === 'image/webp') {
-      void loadMaybeAnimated(file, url, loadId)
-    } else if (file.type.startsWith('image/')) {
+      return new Promise((resolve, reject) => {
+        const video = document.createElement('video')
+        let loaded = false
+        const onLoad = () => {
+          loaded = true
+          resolve()
+        }
+        const onError = () => {
+          // A file that stops playing later is past what opening it can report.
+          if (loaded) setMessage(`Couldn't play ${file.name}.`)
+          else reject(new Error('The video can\u2019t be played.'))
+        }
+        loadVideo(video, 'file-video', file.name, url, onLoad, onError)
+        video.src = url
+      })
+    }
+    if (file.type === 'image/gif' || file.type === 'image/webp') return loadMaybeAnimated(file, url, loadId)
+    if (file.type.startsWith('image/')) return loadStill(file, url, loadId)
+    URL.revokeObjectURL(url)
+    return Promise.reject(new Error('Choose a video or image file.'))
+  }
+
+  function loadStill(file: File, url: string, loadId: number): Promise<void> {
+    return new Promise((resolve, reject) => {
       const image = new Image()
-      image.onload = () => applySource(image, image.naturalWidth, image.naturalHeight, 'image', file.name, url)
+      image.onload = () => {
+        if (loadId === loadIdRef.current) applySource(image, image.naturalWidth, image.naturalHeight, 'image', file.name, url)
+        else URL.revokeObjectURL(url)
+        resolve()
+      }
       image.onerror = () => {
         URL.revokeObjectURL(url)
-        setMessage(`Couldn't read ${file.name}.`)
+        reject(new Error('The image can\u2019t be read.'))
       }
       image.src = url
-    } else {
-      URL.revokeObjectURL(url)
-      setMessage('Choose a video or image file.')
-    }
+    })
   }
 
   /** GIF/WebP: plays as an animation when it has several frames, otherwise (or if the browser can't decode them) loads as a still. */
   async function loadMaybeAnimated(file: File, url: string, loadId: number) {
     let animation: AnimatedImage | null = null
+    let decodeFailed = false
     try {
       animation = await decodeAnimatedImage(file)
     } catch {
-      setMessage(`Couldn't decode ${file.name}.`)
+      decodeFailed = true
     }
     if (loadId !== loadIdRef.current) {
       animation?.dispose()
@@ -244,23 +260,18 @@ export function DitherApp() {
       applySource(animation.canvas, animation.canvas.width, animation.canvas.height, 'animation', file.name, url, animation)
       return
     }
-    const image = new Image()
-    image.onload = () => {
-      if (loadId !== loadIdRef.current) return URL.revokeObjectURL(url)
-      applySource(image, image.naturalWidth, image.naturalHeight, 'image', file.name, url)
-      if (typeof ImageDecoder === 'undefined') setMessage('This browser can\u2019t play animated images, so only the first frame is shown.')
-    }
-    image.onerror = () => {
-      URL.revokeObjectURL(url)
-      setMessage(`Couldn't read ${file.name}.`)
-    }
-    image.src = url
+    await loadStill(file, url, loadId)
+    // Set after loading, which clears the message.
+    if (loadId !== loadIdRef.current) return
+    if (decodeFailed) setMessage(`Couldn't decode ${file.name}'s animation, so only the first frame is shown.`)
+    else if (typeof ImageDecoder === 'undefined') setMessage('This browser can\u2019t play animated images, so only the first frame is shown.')
   }
 
   useAppMessage('frame-source', ({ stream, label }) => {
     loadIdRef.current++
     const video = document.createElement('video')
-    loadVideo(video, 'stream', label ?? 'Live source')
+    const title = label ?? 'Live source'
+    loadVideo(video, 'stream', title, undefined, () => {}, () => setMessage(`Couldn't play ${title}.`))
     video.srcObject = stream
   })
 
@@ -295,7 +306,7 @@ export function DitherApp() {
         source.element.loop = true
         void source.element.play()
       }
-      if (chunks.length > 0) download(new Blob(chunks, { type: 'video/webm' }), 'dithered.webm')
+      if (chunks.length > 0) downloadBlob(new Blob(chunks, { type: 'video/webm' }), `${fileBaseName(name, 'dither')}.webm`)
     }
 
     // A video file or animated image is recorded for exactly one pass; live sources and stills record until stopped.
@@ -319,12 +330,8 @@ export function DitherApp() {
   const usesPalette = params.mode === 'dither' || params.mode === 'ascii' || (params.mode === 'cel' && params.celPalette)
 
   async function loadPreset(file: File) {
-    try {
-      setParams(parsePreset(await file.text()))
-      setMessage(null)
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not read preset.')
-    }
+    setParams(parsePreset(await file.text()))
+    setMessage(null)
   }
 
   return (
@@ -333,19 +340,16 @@ export function DitherApp() {
       rightWidth="240px"
       top={
         <>
-          <label className="ui-button">
-            Open video or image
-            <input
-              type="file"
-              accept="video/*,image/*"
-              className={styles.hiddenFileInput}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) loadFile(file)
-                e.target.value = ''
-              }}
-            />
-          </label>
+          <FileBar
+            name={name}
+            onNameChange={setName}
+            defaultName="dither"
+            open={[
+              { label: 'video or image', accept: 'video/*,image/*', load: loadFile },
+              { label: 'preset', accept: '.json,application/json', extension: '.ditherpreset.json', namesDocument: true, load: loadPreset },
+            ]}
+            save={[{ label: 'preset', extension: '.ditherpreset.json', data: () => serializePreset(params) }]}
+          />
           {recording ? (
             <button onClick={stopRecording}>Stop &amp; save</button>
           ) : (
@@ -537,25 +541,6 @@ export function DitherApp() {
               </div>
             </div>
             )}
-
-            <div className={styles.actions}>
-              <button onClick={() => download(new Blob([serializePreset(params)], { type: 'application/json' }), 'dither.ditherpreset.json')}>
-                Save preset
-              </button>
-              <label className="ui-button">
-                Load preset
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  className={styles.hiddenFileInput}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file) void loadPreset(file)
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-            </div>
           </div>
         </>
       }
@@ -573,7 +558,7 @@ export function DitherApp() {
         className={params.mode === 'dither' || params.mode === 'ascii' ? styles.canvas : `${styles.canvas} ${styles.smooth}`}
         hidden={!sourceLabel}
       />
-      {!sourceLabel && <p className={styles.empty}>Open a video or image, or send a sketch or noise here from the p5 or Noise tool.</p>}
+      {!sourceLabel && <p className={styles.empty}>Open a video or image from the File menu, or send a sketch or noise here from the p5 or Noise tool.</p>}
     </AppFrame>
   )
 }

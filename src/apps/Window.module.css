@@ -55,9 +55,25 @@
 }
 
 .title {
+  display: flex;
   flex: 1;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
   font-weight: var(--window-title-weight);
   font-variation-settings: 'MONO' var(--window-title-mono), 'DRKM' var(--font-drkm);
+}
+
+.titleSlot {
+  display: flex;
+  min-width: 0;
+  /* Room for the name's hover box and focus ring, which reach past its text. */
+  padding: 4px;
+  margin: -4px;
+}
+
+.titleSlot:empty {
+  display: none;
 }
 
 .icon {

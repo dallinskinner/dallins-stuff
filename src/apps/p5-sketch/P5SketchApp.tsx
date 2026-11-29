@@ -11,6 +11,7 @@ import { createDefaultScene } from './scene'
 import { buildDocument } from './sketchDocument'
 import { parseSketch, serializeSketch } from './sketchFile'
 import { AppFrame } from '../AppFrame'
+import { FileBar } from '../files/FileBar'
 import styles from './P5SketchApp.module.css'
 
 const MAX_LOG_LINES = 100
@@ -37,15 +38,6 @@ interface Run {
 
 type Source = 'scene' | 'code'
 type Tab = 'gui' | 'code'
-
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 export function P5SketchApp() {
   const [scene, setScene] = useState<Scene>(createDefaultScene)
@@ -261,26 +253,20 @@ export function P5SketchApp() {
   }
 
   async function loadSketch(file: File) {
-    try {
-      const sketch = parseSketch(await file.text())
-      setTitle(sketch.title)
-      setCode(sketch.code)
-      setSelectedId(null)
-      setMessage(null)
-      if (sketch.scene) setScene(sketch.scene)
-      setSource(sketch.source)
-      setTab(sketch.source === 'scene' ? 'gui' : 'code')
-      if (sketch.source === 'scene') startedBodyRef.current = null
-      else void start(() => sketch.code)
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not read sketch.')
-    }
+    const sketch = parseSketch(await file.text())
+    setCode(sketch.code)
+    setSelectedId(null)
+    setMessage(null)
+    if (sketch.scene) setScene(sketch.scene)
+    setSource(sketch.source)
+    setTab(sketch.source === 'scene' ? 'gui' : 'code')
+    if (sketch.source === 'scene') startedBodyRef.current = null
+    else void start(() => sketch.code)
   }
 
-  function saveSketch() {
+  function sketchJson() {
     const savedCode = source === 'scene' ? generateSketch(scene, false).body : code
-    const file = serializeSketch({ title, source, code: savedCode, scene })
-    download(new Blob([file], { type: 'application/json' }), `${title.trim() || 'sketch'}.p5sketch.json`)
+    return serializeSketch({ title, source, code: savedCode, scene })
   }
 
   // React rewrites the readout's text when the loop length or source changes, so put the current time back.
@@ -316,6 +302,13 @@ export function P5SketchApp() {
       rightWidth="300px"
       top={
         <>
+          <FileBar
+            name={title}
+            onNameChange={setTitle}
+            defaultName="sketch"
+            open={[{ label: 'sketch', accept: '.json,application/json', extension: '.p5sketch.json', namesDocument: true, load: loadSketch }]}
+            save={[{ label: 'sketch', extension: '.p5sketch.json', data: sketchJson }]}
+          />
           <div className={styles.tabs} role="group" aria-label="Mode">
             <button type="button" aria-pressed={tab === 'gui'} onClick={() => setTab('gui')}>
               GUI
@@ -333,21 +326,6 @@ export function P5SketchApp() {
               ))}
             </Dropdown>
           )}
-          <input className={styles.titleInput} value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Sketch name" />
-          <button onClick={saveSketch}>Save</button>
-          <label className="ui-button">
-            Load
-            <input
-              type="file"
-              accept="application/json,.json"
-              className={styles.hiddenFileInput}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) void loadSketch(file)
-                e.target.value = ''
-              }}
-            />
-          </label>
         </>
       }
       left={

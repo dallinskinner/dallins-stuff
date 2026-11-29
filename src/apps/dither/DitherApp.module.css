@@ -10,16 +10,6 @@
   gap: var(--padding);
 }
 
-.hiddenFileInput {
-  position: absolute;
-  width: 0;
-  height: 0;
-  padding: 0;
-  border: none;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .sourceLabel {
   opacity: 0.7;
   overflow: hidden;

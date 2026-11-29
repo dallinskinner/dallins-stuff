@@ -81,11 +81,6 @@
   aspect-ratio: 1;
 }
 
-.fileNameInput {
-  width: 10em;
-  margin-left: auto;
-}
-
 .app input.hiddenColorInput,
 .hiddenFileInput {
   position: absolute;
@@ -133,4 +128,3 @@
   align-items: center;
   gap: 4px;
 }
-

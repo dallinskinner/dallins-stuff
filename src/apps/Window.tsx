@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useHoverColor } from '../theme/useHoverColor'
+import { TitleSlotContext } from './titleSlot'
 import styles from './Window.module.css'
 import closeIcon from '../assets/icons/close.png'
 
@@ -51,6 +52,7 @@ export function Window({ title, icon, maxWidth, defaultSize, zIndex, isFocused, 
   const [isResizing, setIsResizing] = useState(false)
   const [isMaximized, setIsMaximized] = useState(false)
   const { onPointerEnter: onCloseHoverEnter } = useHoverColor()
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || isMaximized || !windowRef.current) return
@@ -182,7 +184,11 @@ export function Window({ title, icon, maxWidth, defaultSize, zIndex, isFocused, 
             aria-hidden="true"
           />
         )}
-        <span className={styles.title}>{title}</span>
+        <div className={styles.title}>
+          <span>{title}</span>
+          {/* Filled by the app through a portal, so pointer events in it never start a drag or maximize. */}
+          <span ref={setTitleSlot} className={styles.titleSlot} />
+        </div>
         <button
           type="button"
           onClick={onClose}
@@ -193,7 +199,9 @@ export function Window({ title, icon, maxWidth, defaultSize, zIndex, isFocused, 
           aria-label="Close"
         />
       </div>
-      <div className={styles.content}>{children}</div>
+      <div className={styles.content}>
+        <TitleSlotContext.Provider value={titleSlot}>{children}</TitleSlotContext.Provider>
+      </div>
       {!isMaximized && <div
         className={styles.resizeHandle}
         onPointerDown={handleResizePointerDown}

@@ -1,0 +1,46 @@
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Both states share one box, so starting to edit doesn't move the text or resize the title bar. */
+.button,
+.input {
+  box-sizing: content-box;
+  min-width: 0;
+  margin: -2px -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variation-settings: inherit;
+  line-height: inherit;
+}
+
+.button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.button:hover {
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.input {
+  field-sizing: content;
+  min-width: 4ch;
+  outline: 2px solid var(--accent);
+  /* The title bar turns selection and touch gestures off for dragging. */
+  user-select: text;
+  touch-action: auto;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--accent);
+}

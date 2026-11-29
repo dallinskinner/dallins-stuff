@@ -5,19 +5,6 @@
   gap: var(--padding);
 }
 
-.fileNameInput {
-  width: 12ch;
-}
-
-.hiddenFileInput {
-  position: absolute;
-  width: 0;
-  height: 0;
-  padding: 0;
-  border: none;
-  opacity: 0;
-}
-
 .spinnerOverlay {
   position: absolute;
   inset: 0;

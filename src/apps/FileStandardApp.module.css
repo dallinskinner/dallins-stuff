@@ -1,0 +1,43 @@
+/* Stands in for an app window: a top toolbar over the content. No overflow clipping, so menus can spill out. */
+.demo {
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius);
+}
+
+.toolbar {
+  padding: 8px;
+}
+
+.body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 8px;
+  border-top: 1px solid var(--border);
+  background: var(--content-background);
+}
+
+.rules {
+  margin: 0;
+}
+
+.rules > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: var(--padding);
+  padding: calc(var(--padding) / 2) 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.rules > div:last-child {
+  border-bottom: none;
+}
+
+.rules dt {
+  font-weight: var(--fw-heading);
+}
+
+.rules dd {
+  margin: 0;
+}

@@ -1,0 +1,55 @@
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A run of related menu items, divided from the run above it. */
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.group + .group {
+  border-top: var(--ui-border-width) solid var(--ui-border);
+}
+
+/* Menu items are only styled flat as direct children of the popover, so grouped ones repeat it. */
+.group.group.group > button {
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  text-align: left;
+}
+
+.group.group.group > button:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+/* Floats under the bar, so a message appearing doesn't shift the toolbar. */
+.status {
+  position: absolute;
+  top: calc(100% + 16px);
+  left: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 40ch;
+  padding: 4px var(--ui-pad-x);
+  border: var(--ui-border-width) solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  font-size: var(--ui-label-size);
+  font-variation-settings: var(--ui-font-variation);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.status[data-error] {
+  color: #ff7b72;
+}
+
+.status:empty {
+  display: none;
+}

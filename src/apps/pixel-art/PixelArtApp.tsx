@@ -19,6 +19,8 @@ import { PixelPreview } from './PixelPreview'
 import { RecolorPanel } from './RecolorPanel'
 import { ConsolePalettePanel } from './ConsolePalettePanel'
 import { Dropdown } from './Dropdown'
+import { FileBar, type FileBarHandle } from '../files/FileBar'
+import { canvasToBlob } from '../files/fileUtils'
 import { AppFrame } from '../AppFrame'
 import { HardwarePanel } from './HardwarePanel'
 import { useMessageTargets, useWindowFocus } from '../../desktop/WindowManager'
@@ -109,8 +111,7 @@ export function PixelArtApp() {
   const [showRegions, setShowRegions] = useState(false)
   const [canvasZoom, setCanvasZoom] = useState<number>(restored?.project.zoom ?? FREESTYLE_DEFAULT_ZOOM)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const projectInputRef = useRef<HTMLInputElement>(null)
+  const fileBarRef = useRef<FileBarHandle>(null)
   const canvasViewportRef = useRef<HTMLDivElement>(null)
   const canvasZoomRef = useRef(canvasZoom)
   /** The grid point under the cursor when a wheel zoom started, and where on screen it must stay. */
@@ -381,7 +382,7 @@ export function PixelArtApp() {
       setReferenceVisible(true)
       resetReferenceTransform()
     } catch (err) {
-      window.alert(`Couldn't open reference image: ${err instanceof Error ? err.message : 'unknown error'}`)
+      fileBarRef.current?.reportError(`Couldn’t open ${file.name}`, err)
     }
   }
 
@@ -431,57 +432,27 @@ export function PixelArtApp() {
     send({ type: 'palette', colors: colorCounts(grid, transparentAs).map(({ hex, count }) => ({ hex, weight: count })) })
   }
 
-  function handleSave() {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    canvas.toBlob((blob) => {
-      if (!blob) return
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${fileName.trim() || 'pixel-art'}.png`
-      link.click()
-      URL.revokeObjectURL(url)
-    }, 'image/png')
+  function exportPng() {
+    if (!canvasRef.current) throw new Error('The canvas isn’t ready.')
+    return canvasToBlob(canvasRef.current)
   }
 
-  function handleProjectSave() {
-    const json = serializeProject({ mode, grid, palette: modePalette, owners, zoom: canvasZoom })
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${fileName.trim() || 'pixel-art'}.pixelproject.json`
-    link.click()
-    URL.revokeObjectURL(url)
+  async function openProject(file: File) {
+    const project = parseProject(await file.text())
+    loadModeState(project.mode, project.grid, project.palette, project.owners)
+    setCanvasZoom(project.zoom)
+    setActive({ sp: 0, slot: 1 })
+    setSecondarySlot(0)
   }
 
-  async function handleProjectLoad(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    try {
-      const project = parseProject(await file.text())
-      loadModeState(project.mode, project.grid, project.palette, project.owners)
-      setCanvasZoom(project.zoom)
-      setActive({ sp: 0, slot: 1 })
-      setSecondarySlot(0)
-      setFileName(file.name.replace(/(\.pixelproject)?\.json$/i, '') || 'pixel-art')
-    } catch (err) {
-      window.alert(`Couldn't open project: ${err instanceof Error ? err.message : 'unknown error'}`)
-    }
-  }
-
-  async function handleLoad(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-
+  /** Draws an image into the artwork, scaled to the canvas size. */
+  async function openPng(file: File) {
     const bitmap = await createImageBitmap(file)
     const scratch = document.createElement('canvas')
     scratch.width = width
     scratch.height = height
     const ctx = scratch.getContext('2d')
-    if (!ctx) return
+    if (!ctx) throw new Error('The image couldn’t be drawn.')
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(bitmap, 0, 0, width, height)
     const loaded = imageDataToGrid(ctx.getImageData(0, 0, width, height))
@@ -501,6 +472,25 @@ export function PixelArtApp() {
       rightWidth="128px"
       top={
         <>
+          <FileBar
+            ref={fileBarRef}
+            name={fileName}
+            onNameChange={setFileName}
+            defaultName="pixel-art"
+            open={[
+              { label: 'project', accept: '.json,application/json', extension: '.pixelproject.json', namesDocument: true, load: openProject },
+              { label: 'PNG', accept: 'image/png', load: openPng },
+            ]}
+            save={[
+              {
+                label: 'project',
+                extension: '.pixelproject.json',
+                data: () => serializeProject({ mode, grid, palette: modePalette, owners, zoom: canvasZoom }),
+              },
+            ]}
+            exports={[{ label: 'PNG', extension: '.png', data: exportPng }]}
+          />
+          <span className={styles.menuSeparator} />
           <div className={styles.historyButtons}>
             <button type="button" data-size="icon" onClick={undo} disabled={!canUndo} aria-label="Undo">
               <span className="ui-icon" style={{ '--icon': `url(${undoIcon})` } as React.CSSProperties} />
@@ -512,35 +502,6 @@ export function PixelArtApp() {
               <span className="ui-icon" style={{ '--icon': `url(${trashIcon})` } as React.CSSProperties} />
             </button>
           </div>
-          <span className={styles.menuSeparator} />
-          <Dropdown label="File">
-            <button type="button" onClick={() => fileInputRef.current?.click()}>
-              Load PNG…
-            </button>
-            <button type="button" onClick={handleSave}>
-              Save PNG
-            </button>
-            <button type="button" onClick={() => projectInputRef.current?.click()}>
-              Open project…
-            </button>
-            <button type="button" onClick={handleProjectSave}>
-              Save project
-            </button>
-          </Dropdown>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png"
-            onChange={handleLoad}
-            className={styles.hiddenFileInput}
-          />
-          <input
-            ref={projectInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleProjectLoad}
-            className={styles.hiddenFileInput}
-          />
           <Dropdown label="Image">
             <button type="button" onClick={handleFlipHorizontal}>
               Flip horizontal
@@ -549,14 +510,6 @@ export function PixelArtApp() {
               Flip vertical
             </button>
           </Dropdown>
-          <input
-            type="text"
-            value={fileName}
-            onChange={(e) => setFileName(e.target.value)}
-            placeholder="pixel-art"
-            aria-label="File name"
-            className={styles.fileNameInput}
-          />
         </>
       }
       left={

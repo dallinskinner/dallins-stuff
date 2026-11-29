@@ -5,6 +5,7 @@ import { ProjectsApp } from './ProjectsApp'
 import { ContactApp } from './ContactApp'
 import { TypographyApp } from './TypographyApp'
 import { UiComponentsApp } from './UiComponentsApp'
+import { FileStandardApp } from './FileStandardApp'
 import { PixelArtApp } from './pixel-art/PixelArtApp'
 import { NoiseApp } from './noise/NoiseApp'
 import { ImageToolsApp } from './image-tools/ImageToolsApp'
@@ -56,6 +57,7 @@ export const apps: AppDefinition[] = [
     children: [
       { id: 'typography', label: 'Typography', icon: documentIcon, component: TypographyApp },
       { id: 'ui-components', label: 'UI Components', icon: documentIcon, component: UiComponentsApp, windowMaxWidth: 760 },
+      { id: 'file-standard', label: 'Files', icon: documentIcon, component: FileStandardApp, windowMaxWidth: 760 },
     ],
   },
 ]

@@ -18,6 +18,8 @@ import { rgbToHex, rgbToOklch } from './colorConversion'
 import { toLuminanceGrayscale } from './imageProcessing'
 import { extractPalette } from './paletteExtraction'
 import { AppFrame } from '../AppFrame'
+import { FileBar, type FileBarHandle } from '../files/FileBar'
+import { canvasToBlob } from '../files/fileUtils'
 import styles from './ImageToolsApp.module.css'
 
 // Neighborhood averaged per click, as a distance from center (2 -> 5x5).
@@ -94,7 +96,7 @@ export function ImageToolsApp() {
   const { isFocused: isWindowFocused } = useWindowFocus()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const overlayCanvasRef = useRef<HTMLCanvasElement>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const fileBarRef = useRef<FileBarHandle>(null)
   const originalImageData = useRef<ImageData | null>(null)
   const dragOriginRef = useRef<{ point: Point; color: SampledColor } | null>(null)
   const draggingExistingIdRef = useRef<number | null>(null)
@@ -151,12 +153,6 @@ export function ImageToolsApp() {
     setHasImage(true)
   }, [])
 
-  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (file) await loadImageFile(file)
-  }
-
   // Pasted images (e.g. a copied screenshot) arrive as clipboard data rather than a file input
   // change, so listen globally rather than requiring a specific element to be focused — but only
   // while this window is focused, so pastes meant for another window don't land here.
@@ -169,7 +165,7 @@ export function ImageToolsApp() {
       if (!file) return
 
       e.preventDefault()
-      void loadImageFile(file)
+      loadImageFile(file).catch((error) => fileBarRef.current?.reportError('Couldn’t paste the image', error))
     }
 
     window.addEventListener('paste', handlePaste)
@@ -323,9 +319,13 @@ export function ImageToolsApp() {
     setVisibleStats((prev) => ({ ...prev, [key]: !prev[key] }))
   }
 
-  function handleCopyPalette() {
+  function paletteText() {
     const hexes = sortedPalette.map((color) => color.hex).join(', ')
-    navigator.clipboard.writeText(`\`\`\`palette\n${hexes}\n\`\`\``)
+    return `\`\`\`palette\n${hexes}\n\`\`\``
+  }
+
+  function handleCopyPalette() {
+    navigator.clipboard.writeText(paletteText())
   }
 
   function handleGrayscale() {
@@ -422,34 +422,10 @@ export function ImageToolsApp() {
     return flat
   }
 
-  function handleSave() {
+  function flattenedPng() {
     const flat = renderFlattenedCanvas()
-    if (!flat) return
-
-    flat.toBlob((blob) => {
-      if (!blob) return
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${fileName.trim() || 'image'}${isGrayscale ? '-grayscale' : ''}.png`
-      link.click()
-      URL.revokeObjectURL(url)
-    }, 'image/png')
-  }
-
-  function handleCopyImage() {
-    const flat = renderFlattenedCanvas()
-    if (!flat) return
-
-    flat.toBlob(async (blob) => {
-      if (!blob) return
-      try {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-      } catch {
-        // Clipboard image writes can be unsupported or denied by the browser; there's no fallback,
-        // and this app has no toast/status UI to surface the failure through.
-      }
-    }, 'image/png')
+    if (!flat) throw new Error('The image isn’t ready.')
+    return canvasToBlob(flat)
   }
 
   const sortedPalette = [...palette].sort((a, b) => (sortBy === 'chroma' ? b.c - a.c : b.l - a.l))
@@ -459,15 +435,18 @@ export function ImageToolsApp() {
       rightWidth="160px"
       top={
         <>
-          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={isProcessing}>
-            {hasImage ? 'Load Image' : 'Choose Image'}
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleUpload}
-            className={styles.hiddenFileInput}
+          <FileBar
+            ref={fileBarRef}
+            name={hasImage ? fileName : undefined}
+            onNameChange={setFileName}
+            defaultName="image"
+            // `loadImageFile` names the document itself, so pasting does too.
+            open={[{ label: 'image', accept: 'image/*', load: loadImageFile }]}
+            exports={hasImage ? [{ label: 'PNG', extension: isGrayscale ? '-grayscale.png' : '.png', data: flattenedPng }] : []}
+            copy={[
+              ...(hasImage ? [{ label: 'image', type: 'image/png' as const, data: flattenedPng }] : []),
+              ...(palette.length > 0 ? [{ label: 'palette', type: 'text/plain' as const, data: paletteText }] : []),
+            ]}
           />
           {hasImage && (
             <>
@@ -493,19 +472,6 @@ export function ImageToolsApp() {
                 disabled={isProcessing}
                 aria-label="Number of colors to extract"
               />
-              <input
-                type="text"
-                value={fileName}
-                onChange={(e) => setFileName(e.target.value)}
-                placeholder="image"
-                className={styles.fileNameInput}
-              />
-              <button type="button" onClick={handleCopyImage} disabled={isProcessing}>
-                Copy Image
-              </button>
-              <button type="button" onClick={handleSave} disabled={isProcessing}>
-                Save
-              </button>
             </>
           )}
         </>
@@ -621,7 +587,7 @@ export function ImageToolsApp() {
         )
       }
     >
-      {!hasImage && <p className={styles.placeholder}>Choose or paste an image to get started.</p>}
+      {!hasImage && <p className={styles.placeholder}>Open an image from the File menu, or paste one, to get started.</p>}
       <div className={styles.fit} style={{ display: hasImage ? undefined : 'none' }}>
         <div className={styles.canvasStack}>
           <canvas ref={canvasRef} className={styles.canvas} />
