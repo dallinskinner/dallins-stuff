@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { makeNoise2D, makeNoise3D } from 'fast-simplex-noise'
 import { useCanvasStream } from '../connections/useCanvasStream'
 import { AppFrame } from '../AppFrame'
+import { Transport } from '../Transport'
 import styles from './NoiseApp.module.css'
 
 type AnimationMode = 'fade' | 'depth'
@@ -179,6 +180,16 @@ export function NoiseApp() {
     setIsPlaying(false)
   }
 
+  /** Back to the first frame, playing or paused as before. */
+  function restart() {
+    frameRef.current = 0
+    setCurrentFrame(0)
+    // While playing, the loop owns the canvas and controls, so they're updated directly.
+    if (canvasRef.current) drawFrame(canvasRef.current, 0, paramsRef.current)
+    if (scrubberRef.current) scrubberRef.current.value = '0'
+    if (isPlaying && frameCountRef.current) frameCountRef.current.textContent = `1 / ${totalFrames}`
+  }
+
   return (
     <AppFrame
       rightWidth="200px"
@@ -290,25 +301,21 @@ export function NoiseApp() {
         </div>
       }
       bottom={
-        <>
-          <button type="button" onClick={() => (isPlaying ? pause() : setIsPlaying(true))}>
-            {isPlaying ? 'Pause' : 'Play'}
-          </button>
-          <input
-            ref={scrubberRef}
-            type="range"
-            className={styles.scrubber}
-            min={0}
-            max={totalFrames - 1}
-            step={1}
-            defaultValue={currentFrame}
-            onPointerDown={() => isPlaying && pause()}
-            onChange={(e) => setCurrentFrame(Number(e.currentTarget.value))}
-          />
-          <span ref={frameCountRef} className={styles.frameCount}>
-            {isPlaying ? null : `${currentFrame + 1} / ${totalFrames}`}
-          </span>
-        </>
+        <Transport
+          playing={isPlaying}
+          onPlayingChange={(next) => (next ? setIsPlaying(true) : pause())}
+          onRestart={restart}
+          scrubber={{
+            label: 'Frame',
+            max: totalFrames - 1,
+            step: 1,
+            defaultValue: currentFrame,
+            onScrub: setCurrentFrame,
+          }}
+          scrubberRef={scrubberRef}
+          readoutRef={frameCountRef}
+          readout={isPlaying ? null : `${currentFrame + 1} / ${totalFrames}`}
+        />
       }
     >
       <canvas ref={canvasRef} className={styles.canvas} />

@@ -1,0 +1,12 @@
+.scrubber {
+  flex: 1;
+  min-width: 120px;
+}
+
+.readout {
+  flex-shrink: 0;
+  min-width: 12ch;
+  text-align: right;
+  font-size: 14px;
+  font-variation-settings: 'MONO' 100, 'DRKM' var(--font-drkm);
+}

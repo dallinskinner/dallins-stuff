@@ -4,13 +4,12 @@ import { useCanvasStream } from '../connections/useCanvasStream'
 import type { LiveParams } from './codegen'
 import { generateSketch } from './codegen'
 import { ScenePanel, SceneTools } from './ScenePanel'
-import playIcon from '../../assets/icons/play.png'
-import pauseIcon from '../../assets/icons/pause.png'
 import type { Scene } from './scene'
 import { createDefaultScene } from './scene'
 import { buildDocument } from './sketchDocument'
 import { parseSketch, serializeSketch } from './sketchFile'
 import { AppFrame } from '../AppFrame'
+import { Transport } from '../Transport'
 import { FileBar } from '../files/FileBar'
 import styles from './P5SketchApp.module.css'
 
@@ -339,32 +338,29 @@ export function P5SketchApp() {
       overlay={message && <div className={styles.messages}><p className={styles.message}>{message}</p></div>}
       bottom={
         <>
-          <button onClick={restart}>Restart</button>
-          <button type="button" data-size="icon" onClick={() => setPlayback(!playing)} aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause' : 'Play'}>
-            <span className="ui-icon" style={{ '--icon': `url(${playing ? pauseIcon : playIcon})` } as React.CSSProperties} />
-          </button>
-          {/* A hand-written sketch has no loop length to scrub across, so it gets the readout alone. */}
-          {source === 'scene' && (
-            <input
-              ref={scrubberRef}
-              type="range"
-              className={styles.scrubber}
-              aria-label="Time"
-              min={0}
-              max={scene.loop}
-              step={0.01}
-              defaultValue={0}
-              onPointerDown={() => playing && setPlayback(false)}
-              onChange={(e) => {
-                const t = Number(e.currentTarget.value)
-                showTime(t)
-                postTime(t)
-              }}
-            />
-          )}
-          <span ref={timeReadoutRef} className={styles.timeReadout}>
-            {source === 'scene' ? `0.00 / ${scene.loop.toFixed(2)} s` : '0.00 s'}
-          </span>
+          <Transport
+            playing={playing}
+            onPlayingChange={setPlayback}
+            onRestart={restart}
+            // A hand-written sketch has no loop length to scrub across, so it gets the readout alone.
+            scrubber={
+              source === 'scene'
+                ? {
+                    label: 'Time',
+                    max: scene.loop,
+                    step: 0.01,
+                    defaultValue: 0,
+                    onScrub: (t) => {
+                      showTime(t)
+                      postTime(t)
+                    },
+                  }
+                : undefined
+            }
+            scrubberRef={scrubberRef}
+            readoutRef={timeReadoutRef}
+            readout={source === 'scene' ? `0.00 / ${scene.loop.toFixed(2)} s` : '0.00 s'}
+          />
           {logs.length > 0 && (
             <pre className={styles.console}>
               {logs.map((line) => (

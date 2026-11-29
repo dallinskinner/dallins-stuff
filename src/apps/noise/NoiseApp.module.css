@@ -13,19 +13,6 @@
   min-width: 0;
 }
 
-.scrubber {
-  flex: 1;
-  min-width: 120px;
-}
-
-.frameCount {
-  flex-shrink: 0;
-  min-width: 6ch;
-  text-align: right;
-  font-variation-settings: 'MONO' 100, 'DRKM' var(--font-drkm);
-  font-size: 14px;
-}
-
 /* The settings column scrolls on its own inside the right panel. */
 .controls {
   flex: 1;
