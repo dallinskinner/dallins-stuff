@@ -1,5 +1,5 @@
 import type { Driver, Scene, Shape } from './scene'
-import { isSceneObject, propSpecs } from './scene'
+import { DETAIL, MAX_DETAIL, isSceneObject, propSpecs } from './scene'
 
 /** Wraps an expression for embedding. A trailing line break keeps a `//` comment from swallowing the bracket. */
 function wrapExpression(source: string): string {
@@ -182,14 +182,24 @@ function shapeBlock3D(scene: Scene, shape: Shape, k: number, live: boolean): str
   /** The shape's draw call, optionally `grow` pixels bigger (for the selection wireframe). */
   const geometry = (grow: number) => {
     const plus = (name: string, by = grow) => (by === 0 ? name : `${name} + ${by}`)
+    // p5 wants whole numbers, and strokes nothing past its limit, so wireframes (and the selection one) stay within it.
+    const details = () => {
+      const { x, y } = DETAIL[shape.type]!
+      const wire = shape.outline || grow !== 0
+      return [
+        `round(constrain(detailX, ${x.min}, ${wire ? x.wireMax : MAX_DETAIL}))`,
+        `round(constrain(detailY, ${y.min}, ${wire ? y.wireMax : MAX_DETAIL}))`,
+      ].join(', ')
+    }
     if (shape.type === 'circle') return `circle(0, 0, ${plus('size')})`
     if (shape.type === 'rect') return `rectMode(CENTER); rect(0, 0, ${plus('w')}, ${plus('h')})`
     if (shape.type === 'box') return `box(${plus('w')}, ${plus('h')}, ${plus('d')})`
-    if (shape.type === 'sphere') return `sphere(${plus('size / 2', grow / 2)})`
-    if (shape.type === 'cylinder') return `cylinder(${plus('size / 2', grow / 2)}, ${plus('h')})`
-    if (shape.type === 'cone') return `cone(${plus('size / 2', grow / 2)}, ${plus('h')})`
-    if (shape.type === 'torus') return `torus(${plus('size / 2', grow / 2)}, ${plus('tube / 2', grow / 2)})`
-    if (shape.type === 'ellipsoid') return `ellipsoid(${plus('w / 2', grow / 2)}, ${plus('h / 2', grow / 2)}, ${plus('d / 2', grow / 2)})`
+    if (shape.type === 'sphere') return `sphere(${plus('size / 2', grow / 2)}, ${details()})`
+    // p5's "bottom" cap is at -y (the top on screen, so it takes openTop), and a cone's one cap is there too.
+    if (shape.type === 'cylinder') return `cylinder(${plus('size / 2', grow / 2)}, ${plus('h')}, ${details()}, ${!shape.openTop}, ${!shape.openBottom})`
+    if (shape.type === 'cone') return `cone(${plus('size / 2', grow / 2)}, ${plus('h')}, ${details()}, ${!shape.openTop})`
+    if (shape.type === 'torus') return `torus(${plus('size / 2', grow / 2)}, ${plus('tube / 2', grow / 2)}, ${details()})`
+    if (shape.type === 'ellipsoid') return `ellipsoid(${plus('w / 2', grow / 2)}, ${plus('h / 2', grow / 2)}, ${plus('d / 2', grow / 2)}, ${details()})`
     if (shape.type === 'plane') return `plane(${plus('w')}, ${plus('h')})`
     // p5 normalizes a model so its longest side is 200 units, so the size dial (that side's length) scales it by size / 200; the guide scales that again, relative.
     // OBJ files are y-up but p5's canvas is y-down, so the model's y is flipped to arrive upright; the layer's own rotations are applied before that.

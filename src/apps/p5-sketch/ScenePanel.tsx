@@ -338,6 +338,14 @@ export function ScenePanel({ scene, selectedId, onSelect, onScene, onMessage }: 
               {is3D(selected.type) ? 'Wireframe' : 'Outline only'}
             </label>
           )}
+          {(selected.type === 'cylinder' || selected.type === 'cone') &&
+            // A cone only has its base, which is at the top on screen until it's rotated.
+            (selected.type === 'cone' ? ([['openTop', 'Base cap']] as const) : ([['openTop', 'Top cap'], ['openBottom', 'Bottom cap']] as const)).map(([key, label]) => (
+              <label key={key} className="ui-check">
+                <input type="checkbox" checked={!selected[key]} onChange={(e) => updateShape(selected.id, (s) => ({ ...s, [key]: !e.target.checked }))} />
+                {label}
+              </label>
+            ))}
           {!isSceneObject(selected.type) && (
             <Slider label="Copies" value={selected.repeat} min={1} max={32} step={1} onChange={(repeat) => updateShape(selected.id, (s) => ({ ...s, repeat: Math.min(MAX_REPEAT, Math.max(1, Math.round(repeat))) }))} />
           )}

@@ -110,6 +110,9 @@ export interface Shape {
   color: string
   /** Stroke instead of fill. Lines are always strokes. */
   outline: boolean
+  /** Leaves off the flat end of a cylinder or cone. "Top" and "bottom" are as seen on screen, before any rotation. */
+  openTop?: boolean
+  openBottom?: boolean
   repeat: number
   props: Record<string, Driver>
 }
@@ -135,6 +138,26 @@ export interface PropSpec {
   min: number
   max: number
   step: number
+}
+
+export interface DetailRange {
+  min: number
+  default: number
+  /** p5 draws no strokes above this, so wireframes are held to it. */
+  wireMax: number
+}
+
+/** Keeps an animated or typed detail from building enormous geometry (p5 caches a mesh for every combination it sees). */
+export const MAX_DETAIL = 64
+
+/** The shapes whose p5 draw call takes a detailX and detailY that change how they look. Boxes and planes take them too,
+ *  but their faces are flat, so subdividing them shows nothing. A cylinder or cone has detailX - 1 visible sides. */
+export const DETAIL: Partial<Record<ShapeType, { x: DetailRange; y: DetailRange }>> = {
+  sphere: { x: { min: 3, default: 24, wireMax: 24 }, y: { min: 2, default: 16, wireMax: 24 } },
+  ellipsoid: { x: { min: 3, default: 24, wireMax: 24 }, y: { min: 2, default: 16, wireMax: 24 } },
+  cylinder: { x: { min: 4, default: 24, wireMax: 24 }, y: { min: 1, default: 1, wireMax: 16 } },
+  cone: { x: { min: 4, default: 24, wireMax: 24 }, y: { min: 1, default: 1, wireMax: 16 } },
+  torus: { x: { min: 3, default: 24, wireMax: 24 }, y: { min: 3, default: 16, wireMax: 16 } },
 }
 
 /** Whether a shape's `weight` prop is used: outlined shapes (wireframes, in 3D) and lines. */
@@ -197,6 +220,11 @@ export function propSpecs(shape: Pick<Shape, 'type' | 'outline' | 'kind'>, scene
                   : shape.type === 'plane'
                     ? [x, y, z, { key: 'w', label: 'Width', min: 0, max: width, step: 1 }, { key: 'h', label: 'Height', min: 0, max: height, step: 1 }, ...turns]
             : [x, y, { key: 'length', label: 'Length', min: 0, max: big, step: 1 }, rotation]
+  const detail = DETAIL[shape.type]
+  if (detail) {
+    const dial = (key: string, label: string, { min, wireMax }: DetailRange): PropSpec => ({ key, label, min, max: shape.outline ? wireMax : MAX_DETAIL, step: 1 })
+    specs.push(dial('detailX', 'Detail X', detail.x), dial('detailY', 'Detail Y', detail.y))
+  }
   specs.push(opacity)
   if (usesWeight(shape)) specs.push(weight)
   return specs
@@ -208,15 +236,17 @@ export function constDriver(value: number): ConstDriver {
 
 /** Dials for a new shape placed at (x, y); for the camera and lights, (x, y) is the middle of the canvas. */
 export function defaultProps(type: ShapeType, x: number, y: number, kind: LightKind = 'directional'): Record<string, Driver> {
+  const detail = DETAIL[type]
+  const details: Record<string, Driver> = detail ? { detailX: constDriver(detail.x.default), detailY: constDriver(detail.y.default) } : {}
   const common = { x: constDriver(x), y: constDriver(y), opacity: constDriver(1), weight: constDriver(1) }
   const turns = { rotX: constDriver(0), rotY: constDriver(0), rotZ: constDriver(0) }
   if (type === 'circle') return { ...common, weight: constDriver(4), size: constDriver(80) }
   if (type === 'rect') return { ...common, weight: constDriver(4), w: constDriver(100), h: constDriver(60), rotation: constDriver(0) }
   if (type === 'box') return { ...common, z: constDriver(0), w: constDriver(100), h: constDriver(100), d: constDriver(100), ...turns }
-  if (type === 'sphere') return { ...common, z: constDriver(0), size: constDriver(100), ...turns }
-  if (type === 'cylinder' || type === 'cone') return { ...common, z: constDriver(0), size: constDriver(80), h: constDriver(120), ...turns }
-  if (type === 'torus') return { ...common, z: constDriver(0), size: constDriver(120), tube: constDriver(30), ...turns }
-  if (type === 'ellipsoid') return { ...common, z: constDriver(0), w: constDriver(140), h: constDriver(80), d: constDriver(100), ...turns }
+  if (type === 'sphere') return { ...common, z: constDriver(0), size: constDriver(100), ...turns, ...details }
+  if (type === 'cylinder' || type === 'cone') return { ...common, z: constDriver(0), size: constDriver(80), h: constDriver(120), ...turns, ...details }
+  if (type === 'torus') return { ...common, z: constDriver(0), size: constDriver(120), tube: constDriver(30), ...turns, ...details }
+  if (type === 'ellipsoid') return { ...common, z: constDriver(0), w: constDriver(140), h: constDriver(80), d: constDriver(100), ...turns, ...details }
   if (type === 'model') return { ...common, z: constDriver(0), size: constDriver(160), ...turns }
   if (type === 'plane') return { ...common, z: constDriver(0), w: constDriver(140), h: constDriver(100), ...turns }
   if (type === 'camera') {
@@ -390,6 +420,8 @@ export function sanitizeScene(raw: unknown): Scene {
       name: typeof entry.name === 'string' ? entry.name : kind ? LIGHT_LABELS[kind] : SHAPE_LABELS[type],
       color: typeof entry.color === 'string' && HEX.test(entry.color) ? entry.color : '#ffffff',
       outline: entry.outline === true,
+      ...(entry.openTop === true ? { openTop: true } : {}),
+      ...(entry.openBottom === true ? { openBottom: true } : {}),
       repeat: isSceneObject(type) ? 1 : Math.min(MAX_REPEAT, Math.max(1, Math.round(finite(entry.repeat, 1)))),
       props,
     })
