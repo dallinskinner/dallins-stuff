@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { makeNoise2D, makeNoise3D } from 'fast-simplex-noise'
-import { useMessageTargets } from '../../desktop/WindowManager'
+import { useCanvasStream } from '../connections/useCanvasStream'
 import { AppFrame } from '../AppFrame'
-import { Dropdown } from '../pixel-art/Dropdown'
 import styles from './NoiseApp.module.css'
 
 type AnimationMode = 'fade' | 'depth'
@@ -109,7 +108,6 @@ export function NoiseApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const scrubberRef = useRef<HTMLInputElement>(null)
   const frameCountRef = useRef<HTMLSpanElement>(null)
-  const frameTargets = useMessageTargets('frame-source')
 
   // While playing, the loop below drives the canvas directly and never touches React state, so a 24fps
   // loop doesn't re-render the app each frame. These refs hold the latest values so the loop needn't restart.
@@ -120,6 +118,13 @@ export function NoiseApp() {
   shuffleOnLoopRef.current = shuffleOnLoop
   const playbackSpeedRef = useRef(playbackSpeed)
   playbackSpeedRef.current = playbackSpeed
+
+  // Connecting while paused needs a repaint, or the new stream has no frame to show.
+  useCanvasStream(
+    () => canvasRef.current,
+    STREAM_FPS,
+    () => canvasRef.current && drawFrame(canvasRef.current, frameRef.current, paramsRef.current),
+  )
 
   useEffect(() => {
     setCurrentFrame((frame) => Math.min(frame, totalFrames - 1))
@@ -174,26 +179,9 @@ export function NoiseApp() {
     setIsPlaying(false)
   }
 
-  function sendTo(target: (typeof frameTargets)[number]) {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    target.send({ type: 'frame-source', stream: canvas.captureStream(STREAM_FPS), label: 'Noise' })
-  }
-
   return (
     <AppFrame
       rightWidth="200px"
-      top={
-        frameTargets.length > 0 && (
-          <Dropdown label="Send to">
-            {frameTargets.map((target) => (
-              <button key={target.path} type="button" onClick={() => sendTo(target)}>
-                {target.label}
-              </button>
-            ))}
-          </Dropdown>
-        )
-      }
       right={
         <div className={`ui-fields ${styles.controls}`}>
           <details open>

@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import type { Input } from '../../desktop/connections'
 import { Dropdown } from '../pixel-art/Dropdown'
-import { CHANNELS } from './channels'
 import styles from './InputSlot.module.css'
 
 interface InputSlotProps {
-  label: string
+  /** Heads the slot where it sits among other settings; leave it off in a toolbar. */
+  label?: string
   input: Input
   /** The app's own ways of filling this slot (e.g. an Open button); hidden while connected. */
   children?: ReactNode
@@ -18,12 +18,17 @@ export function InputSlot({ label, input, children }: InputSlotProps) {
 
   return (
     <div className={styles.slot}>
-      <span className="ui-group-label">{label}</span>
+      {label && <span className="ui-group-label">{label}</span>}
       {source ? (
         <div className={styles.link}>
-          <span className={styles.dot} data-waiting={waiting ? '' : undefined} />
-          <span>{waiting ? 'Waiting for' : CHANNELS[input.type].verb}</span>
-          <button type="button" data-size="sm" onClick={input.showSource} title={`Show ${source.label}`}>
+          <button
+            type="button"
+            data-size="sm"
+            className={styles.source}
+            onClick={input.showSource}
+            title={waiting ? `Waiting for ${source.label}` : `Connected to ${source.label}: show it`}
+          >
+            <span className={styles.dot} data-waiting={waiting ? '' : undefined} aria-hidden="true" />
             {source.label}
           </button>
           <button type="button" data-size="sm" onClick={input.disconnect} aria-label={`Disconnect ${source.label}`} title="Disconnect">

@@ -7,10 +7,16 @@
 
 .link {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: var(--ui-label-size);
-  font-variation-settings: var(--ui-font-variation);
+}
+
+/* Doubled to out-rank the standard button's display. */
+.source.source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .dot {

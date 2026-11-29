@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppMessage } from '../../desktop/WindowManager'
+import { useInput } from '../../desktop/connections'
 import type { DitherParams, DitherRenderer } from './ditherRenderer'
 import { ALGORITHM_GROUPS, ALGORITHMS, DEFAULT_RAMP, MATCHINGS, MAX_PALETTE_COLORS, MODES, createDitherRenderer, scaleParams } from './ditherRenderer'
 import type { AnimatedImage } from './animatedImage'
@@ -7,6 +7,7 @@ import { decodeAnimatedImage } from './animatedImage'
 import { parsePreset, serializePreset } from './presetFile'
 import { AppFrame } from '../AppFrame'
 import { FileBar } from '../files/FileBar'
+import { InputSlot } from '../connections/InputSlot'
 import { downloadBlob, fileBaseName } from '../files/fileUtils'
 import styles from './DitherApp.module.css'
 
@@ -81,6 +82,8 @@ export function DitherApp() {
   const rendererRef = useRef<DitherRenderer | null>(null)
   const sourceRef = useRef<Source | null>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
+  /** The video playing a connected live source, from the moment it's created. */
+  const streamVideoRef = useRef<HTMLVideoElement | null>(null)
   /** Bumped by every load, so a slow async decode can't replace a source loaded after it. */
   const loadIdRef = useRef(0)
 
@@ -189,6 +192,10 @@ export function DitherApp() {
     video.loop = kind === 'file-video'
     video.playsInline = true
     video.onloadedmetadata = () => {
+      if (loadId !== loadIdRef.current) {
+        if (url) URL.revokeObjectURL(url)
+        return
+      }
       applySource(video, video.videoWidth, video.videoHeight, kind, label, url)
       void video.play()
       onLoad()
@@ -267,18 +274,45 @@ export function DitherApp() {
     else if (typeof ImageDecoder === 'undefined') setMessage('This browser can\u2019t play animated images, so only the first frame is shown.')
   }
 
-  useAppMessage('frame-source', ({ stream, label }) => {
-    loadIdRef.current++
-    const video = document.createElement('video')
-    const title = label ?? 'Live source'
-    loadVideo(video, 'stream', title, undefined, () => {}, () => setMessage(`Couldn't play ${title}.`))
-    video.srcObject = stream
+  function clearSource() {
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop()
+    sourceRef.current = null
+    setSourceLabel(null)
+    setSourceSize(null)
+    setExportsOnce(false)
+  }
+
+  function dropStream() {
+    const video = streamVideoRef.current
+    if (!video) return
+    streamVideoRef.current = null
+    video.onloadedmetadata = null
+    video.onerror = null
+    video.pause()
+    video.srcObject = null
+    if (sourceRef.current?.element === video) clearSource()
+  }
+
+  const liveInput = useInput('live-video', {
+    onData: (stream) => {
+      dropStream()
+      loadIdRef.current++
+      const video = document.createElement('video')
+      streamVideoRef.current = video
+      loadVideo(video, 'stream', 'Live source', undefined, () => {}, () => setMessage('Couldn’t play the live source.'))
+      video.srcObject = stream
+    },
+    onEnd: dropStream,
   })
 
-  useAppMessage('palette', ({ colors }) => {
-    const palette = colors.slice(0, MAX_PALETTE_COLORS).map(({ hex }) => hex.toLowerCase())
-    if (palette.length > 0) setParams((prev) => ({ ...prev, palette }))
+  // No `onEnd`: the last colors stay, as an editable copy.
+  const paletteInput = useInput('palette', {
+    onData: (colors) => {
+      const palette = colors.slice(0, MAX_PALETTE_COLORS).map(({ hex }) => hex.toLowerCase())
+      if (palette.length > 0) setParams((prev) => ({ ...prev, palette }))
+    },
   })
+  const paletteLocked = paletteInput.source !== null
 
   const patch = (change: Partial<DitherParams>) => setParams((prev) => ({ ...prev, ...change }))
   const setColor = (index: number, hex: string) =>
@@ -330,7 +364,9 @@ export function DitherApp() {
   const usesPalette = params.mode === 'dither' || params.mode === 'ascii' || (params.mode === 'cel' && params.celPalette)
 
   async function loadPreset(file: File) {
-    setParams(parsePreset(await file.text()))
+    const preset = parsePreset(await file.text())
+    // A synced palette belongs to its source, so a preset only changes the other settings.
+    setParams((prev) => (paletteLocked ? { ...preset, palette: prev.palette } : preset))
     setMessage(null)
   }
 
@@ -345,11 +381,13 @@ export function DitherApp() {
             onNameChange={setName}
             defaultName="dither"
             open={[
-              { label: 'video or image', accept: 'video/*,image/*', load: loadFile },
+              // A connected live source fills this slot until it's disconnected.
+              ...(liveInput.source ? [] : [{ label: 'video or image', accept: 'video/*,image/*', load: loadFile }]),
               { label: 'preset', accept: '.json,application/json', extension: '.ditherpreset.json', namesDocument: true, load: loadPreset },
             ]}
             save={[{ label: 'preset', extension: '.ditherpreset.json', data: () => serializePreset(params) }]}
           />
+          <InputSlot input={liveInput} />
           {recording ? (
             <button onClick={stopRecording}>Stop &amp; save</button>
           ) : (
@@ -357,7 +395,7 @@ export function DitherApp() {
               {exportsOnce ? 'Export WebM' : 'Record WebM'}
             </button>
           )}
-          {sourceLabel && <span className={styles.sourceLabel}>{sourceLabel}</span>}
+          {sourceLabel && !liveInput.source && <span className={styles.sourceLabel}>{sourceLabel}</span>}
         </>
       }
       right={
@@ -501,43 +539,49 @@ export function DitherApp() {
 
             {usesPalette && (
             <div className="ui-field">
-              <span className="ui-field-header">Palette</span>
-              <select
-                value=""
-                onChange={(e) => {
-                  const preset = PALETTES[Number(e.target.value)]
-                  if (preset) patch({ palette: preset.colors })
-                }}
-              >
-                <option value="" disabled>
-                  Load a preset&hellip;
-                </option>
-                {PALETTES.map(({ label }, i) => (
-                  <option key={label} value={i}>
-                    {label}
+              <InputSlot label="Palette" input={paletteInput}>
+                <select
+                  value=""
+                  aria-label="Palette preset"
+                  onChange={(e) => {
+                    const preset = PALETTES[Number(e.target.value)]
+                    if (preset) patch({ palette: preset.colors })
+                  }}
+                >
+                  <option value="" disabled>
+                    Load a preset&hellip;
                   </option>
-                ))}
-              </select>
+                  {PALETTES.map(({ label }, i) => (
+                    <option key={label} value={i}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </InputSlot>
               <div className={styles.swatches}>
                 {params.palette.map((hex, i) => (
                   <div key={i} className="ui-swatch">
-                    <input type="color" value={hex} onChange={(e) => setColor(i, e.target.value)} aria-label={`Palette color ${i + 1}`} />
-                    <button
-                      className="ui-swatch-remove"
-                      onClick={() => patch({ palette: params.palette.filter((_, j) => j !== i) })}
-                      disabled={params.palette.length <= 1}
-                      aria-label={`Remove color ${i + 1}`}
-                    >
-                      ×
-                    </button>
+                    <input type="color" value={hex} disabled={paletteLocked} onChange={(e) => setColor(i, e.target.value)} aria-label={`Palette color ${i + 1}`} />
+                    {!paletteLocked && (
+                      <button
+                        className="ui-swatch-remove"
+                        onClick={() => patch({ palette: params.palette.filter((_, j) => j !== i) })}
+                        disabled={params.palette.length <= 1}
+                        aria-label={`Remove color ${i + 1}`}
+                      >
+                        ×
+                      </button>
+                    )}
                   </div>
                 ))}
-                <button
-                  onClick={() => patch({ palette: [...params.palette, '#808080'] })}
-                  disabled={params.palette.length >= MAX_PALETTE_COLORS}
-                >
-                  Add color
-                </button>
+                {!paletteLocked && (
+                  <button
+                    onClick={() => patch({ palette: [...params.palette, '#808080'] })}
+                    disabled={params.palette.length >= MAX_PALETTE_COLORS}
+                  >
+                    Add color
+                  </button>
+                )}
               </div>
             </div>
             )}
@@ -558,7 +602,7 @@ export function DitherApp() {
         className={params.mode === 'dither' || params.mode === 'ascii' ? styles.canvas : `${styles.canvas} ${styles.smooth}`}
         hidden={!sourceLabel}
       />
-      {!sourceLabel && <p className={styles.empty}>Open a video or image from the File menu, or send a sketch or noise here from the p5 or Noise tool.</p>}
+      {!sourceLabel && <p className={styles.empty}>Open a video or image from the File menu, or connect Noise or p5 Sketch.</p>}
     </AppFrame>
   )
 }

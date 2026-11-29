@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { useAppMessage, useMessageTargets } from '../../desktop/WindowManager'
-import { Dropdown } from '../pixel-art/Dropdown'
+import { useMemo, useState } from 'react'
+import { useInput, useOutput } from '../../desktop/connections'
+import { InputSlot } from '../connections/InputSlot'
 import { oklabToRgb, rgbToHex, rgbToOklch } from '../image-tools/colorConversion'
 import { AppFrame } from '../AppFrame'
 import styles from './ColorPaletteApp.module.css'
@@ -63,20 +63,28 @@ export function ColorPaletteApp() {
   const [colors, setColors] = useState<PaletteColor[]>(() => [makeColor()])
 
   const [valueOnly, setValueOnly] = useState(false)
-  const paletteTargets = useMessageTargets('palette')
-
-  // A palette sent from another app replaces the current one, keeping its most-used colors and their proportions.
-  useAppMessage('palette', ({ colors: incoming }) => {
-    const kept = incoming.slice(0, MAX_COLORS)
-    const totalWeight = kept.reduce((sum, { weight }) => sum + weight, 0)
-    setColors(
-      kept.map(({ hex, weight }) => ({
-        id: nextId++,
-        ...hexToOklch(hex),
-        percent: totalWeight > 0 ? (weight / totalWeight) * 100 : 100 / kept.length,
-      })),
-    )
+  // A followed palette replaces this one, keeping its most-used colors and their proportions. Disconnecting
+  // leaves the last one here to edit.
+  const input = useInput('palette', {
+    onData: (incoming) => {
+      const kept = incoming.slice(0, MAX_COLORS)
+      const totalWeight = kept.reduce((sum, { weight }) => sum + weight, 0)
+      setColors((prev) =>
+        kept.map(({ hex, weight }, i) => ({
+          // Reused by position, so live updates don't remount every row.
+          id: prev[i]?.id ?? nextId++,
+          ...hexToOklch(hex),
+          percent: totalWeight > 0 ? (weight / totalWeight) * 100 : 100 / kept.length,
+        })),
+      )
+    },
   })
+  const locked = input.source !== null
+
+  useOutput(
+    'palette',
+    useMemo(() => colors.map((color) => ({ hex: oklchToHex(color.l, color.c, color.h), weight: color.percent })), [colors]),
+  )
 
   const total = colors.reduce((sum, color) => sum + color.percent, 0)
   const shares = wholeShares(colors.map((color) => color.percent))
@@ -92,31 +100,14 @@ export function ColorPaletteApp() {
       rightWidth="270px"
       top={
         <>
-          <button onClick={addColor} disabled={colors.length >= MAX_COLORS}>
+          <button onClick={addColor} disabled={locked || colors.length >= MAX_COLORS}>
             Add color
           </button>
           <label className="ui-check">
             <input type="checkbox" checked={valueOnly} onChange={(e) => setValueOnly(e.target.checked)} />
             Value
           </label>
-          {paletteTargets.length > 0 && (
-            <Dropdown label="Send to" disabled={colors.length === 0}>
-              {paletteTargets.map((target) => (
-                <button
-                  key={target.path}
-                  type="button"
-                  onClick={() =>
-                    target.send({
-                      type: 'palette',
-                      colors: colors.map((color) => ({ hex: oklchToHex(color.l, color.c, color.h), weight: color.percent })),
-                    })
-                  }
-                >
-                  {target.label}
-                </button>
-              ))}
-            </Dropdown>
-          )}
+          <InputSlot input={input} />
         </>
       }
       right={
@@ -128,21 +119,24 @@ export function ColorPaletteApp() {
                   <input
                     type="color"
                     value={oklchToHex(color.l, color.c, color.h)}
+                    disabled={locked}
                     onChange={(e) => update(color.id, hexToOklch(e.target.value))}
                     aria-label={`Pick color ${i + 1}`}
                   />
-                  <button
-                    type="button"
-                    className="ui-swatch-remove"
-                    onClick={() => removeColor(color.id)}
-                    aria-label={`Remove color ${i + 1}`}
-                  >
-                    ×
-                  </button>
+                  {!locked && (
+                    <button
+                      type="button"
+                      className="ui-swatch-remove"
+                      onClick={() => removeColor(color.id)}
+                      aria-label={`Remove color ${i + 1}`}
+                    >
+                      ×
+                    </button>
+                  )}
                 </span>
                 <code>{oklchToHex(color.l, color.c, color.h)}</code>
               </div>
-              <div className="ui-fields">
+              <fieldset className={`ui-fields ${styles.sliders}`} disabled={locked}>
                 <Slider label="Hue" value={color.h} min={0} max={360} step={1} onChange={(h) => update(color.id, { h })} />
                 <Slider
                   label="Lightness"
@@ -169,7 +163,7 @@ export function ColorPaletteApp() {
                   onChange={(percent) => update(color.id, { percent })}
                   display={`${shares[i]}%`}
                 />
-              </div>
+              </fieldset>
             </div>
           ))}
         </div>

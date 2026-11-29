@@ -23,7 +23,8 @@ import { FileBar, type FileBarHandle } from '../files/FileBar'
 import { canvasToBlob } from '../files/fileUtils'
 import { AppFrame } from '../AppFrame'
 import { HardwarePanel } from './HardwarePanel'
-import { useMessageTargets, useWindowFocus } from '../../desktop/WindowManager'
+import { useWindowFocus } from '../../desktop/WindowManager'
+import { useFollowers, useOutput } from '../../desktop/connections'
 import type { Selection } from './selection'
 import type { ActiveSlot } from './ConsolePalettePanel'
 import { MODES } from './modes'
@@ -118,12 +119,21 @@ export function PixelArtApp() {
   const zoomAnchorRef = useRef<{ row: number; col: number; clientX: number; clientY: number } | null>(null)
 
   const palette = useMemo(() => usedColors(grid), [grid])
-  const paletteTargets = useMessageTargets('palette')
 
   const constrained = isConstrained(mode)
   const backdrop = useMemo(
     () => (mode.slot0 === 'backdrop' ? hexToRgba(modePalette.backdrop) : undefined),
     [mode.slot0, modePalette.backdrop],
+  )
+  // The artwork's colors, weighted by pixel count, for apps following them. Only counted while one is.
+  const paletteWanted = useFollowers('palette') > 0
+  const transparentAs = constrained && mode.slot0 === 'backdrop' ? modePalette.backdrop : undefined
+  useOutput(
+    'palette',
+    useMemo(
+      () => (paletteWanted ? colorCounts(grid, transparentAs).map(({ hex, count }) => ({ hex, weight: count })) : undefined),
+      [paletteWanted, grid, transparentAs],
+    ),
   )
   // In constrained modes the paint color is always a slot of the active subpalette; slot 0 paints "nothing" (backdrop/transparent).
   const paintColor = !constrained
@@ -426,12 +436,6 @@ export function PixelArtApp() {
     loadGrid(flipVertical(grid))
   }
 
-  /** Sends the artwork's colors, weighted by pixel count, to another app (e.g. Color Palette). */
-  function sendPalette(send: (typeof paletteTargets)[number]['send']) {
-    const transparentAs = constrained && mode.slot0 === 'backdrop' ? modePalette.backdrop : undefined
-    send({ type: 'palette', colors: colorCounts(grid, transparentAs).map(({ hex, count }) => ({ hex, weight: count })) })
-  }
-
   function exportPng() {
     if (!canvasRef.current) throw new Error('The canvas isn’t ready.')
     return canvasToBlob(canvasRef.current)
@@ -729,15 +733,6 @@ export function PixelArtApp() {
               onBeginStroke={beginStroke}
               onPaintCells={paintCells}
             />
-          </Dropdown>
-        )}
-        {paletteTargets.length > 0 && (
-          <Dropdown label="Send to" fullWidth disabled={palette.length === 0 && !backdrop}>
-            {paletteTargets.map((target) => (
-              <button key={target.path} type="button" onClick={() => sendPalette(target.send)}>
-                {target.label}
-              </button>
-            ))}
           </Dropdown>
         )}
         <div className={styles.previewCorner}>

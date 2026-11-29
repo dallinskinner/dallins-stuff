@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useMessageTargets } from '../../desktop/WindowManager'
-import { Dropdown } from '../pixel-art/Dropdown'
+import { useFollowers } from '../../desktop/connections'
+import { useCanvasStream } from '../connections/useCanvasStream'
 import type { LiveParams } from './codegen'
 import { generateSketch } from './codegen'
 import { ScenePanel, SceneTools } from './ScenePanel'
@@ -51,7 +51,6 @@ export function P5SketchApp() {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const [logs, setLogs] = useState<LogLine[]>([])
   const [message, setMessage] = useState<string | null>(null)
-  const [streaming, setStreaming] = useState(false)
   const [playing, setPlaying] = useState(true)
 
   const iframeRef = useRef<HTMLIFrameElement>(null)
@@ -66,7 +65,7 @@ export function P5SketchApp() {
   /** Mirrors the sketch's output so a stream can be captured from it; created on first use. */
   const streamCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const streamingRef = useRef(false)
-  const frameTargets = useMessageTargets('frame-source')
+  const streaming = useFollowers('live-video') > 0
 
   // Latest values for the message listener and timers, which outlive any one render.
   const sceneRef = useRef(scene)
@@ -139,6 +138,15 @@ export function P5SketchApp() {
     iframeRef.current?.contentWindow?.postMessage({ type: 'stream', on: streamingRef.current }, '*')
   }
 
+  useCanvasStream(
+    () => (streamCanvasRef.current ??= document.createElement('canvas')),
+    STREAM_FPS,
+    (followers) => {
+      streamingRef.current = followers > 0
+      postStreamState()
+    },
+  )
+
   // Keeps a scene sketch in step with the GUI: dial changes are posted into the running sketch; anything that
   // changes the generated code (a new shape, a different wave, an edited expression) restarts it, after a pause.
   useEffect(() => {
@@ -207,16 +215,6 @@ export function P5SketchApp() {
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
   }, [])
-
-  function sendTo(target: (typeof frameTargets)[number]) {
-    const canvas = (streamCanvasRef.current ??= document.createElement('canvas'))
-    streamingRef.current = true
-    setStreaming(true)
-    const stream = canvas.captureStream(STREAM_FPS)
-    target.send({ type: 'frame-source', stream, label: title.trim() || 'p5 sketch' })
-    // After the stream exists, so the first mirrored frame is a change it captures.
-    postStreamState()
-  }
 
   function convertToCode() {
     const flat = generateSketch(scene, false).body
@@ -317,15 +315,6 @@ export function P5SketchApp() {
               Code
             </button>
           </div>
-          {frameTargets.length > 0 && (
-            <Dropdown label="Send to" disabled={!run}>
-              {frameTargets.map((target) => (
-                <button key={target.path} type="button" onClick={() => sendTo(target)}>
-                  {target.label}
-                </button>
-              ))}
-            </Dropdown>
-          )}
         </>
       }
       left={

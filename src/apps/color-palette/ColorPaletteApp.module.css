@@ -56,3 +56,11 @@
   padding: 6px;
   overflow-y: auto;
 }
+
+/* A fieldset only so a synced palette can disable every slider at once. */
+.sliders {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

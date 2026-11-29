@@ -1,9 +1,5 @@
 import type { ComponentType } from 'react'
-import type { AppMessageType } from './messages'
 import type { ChannelType } from './connections/channels'
-import { DemoSourceApp } from './connections/DemoSourceApp'
-import { DemoPaletteApp } from './connections/DemoPaletteApp'
-import { DemoEffectApp } from './connections/DemoEffectApp'
 import { AboutApp } from './AboutApp'
 import { ProjectsApp } from './ProjectsApp'
 import { ContactApp } from './ContactApp'
@@ -35,8 +31,6 @@ export interface AppDefinition {
   windowMaxWidth?: number | string
   /** Opens the window at this fixed size (px) instead of sizing to its content, so an AppFrame's center area has room to grow. Clamped to fit within the viewport. */
   defaultSize?: { width: number; height: number }
-  /** Message types this app can receive from other apps (see `messages.ts`); senders offer it as a target for these. */
-  accepts?: AppMessageType[]
   /** Live outputs other apps can connect to (see `connections/channels.ts`). */
   provides?: ChannelType[]
 }
@@ -49,12 +43,12 @@ export const apps: AppDefinition[] = [
     id: 'tools',
     label: 'Tools',
     children: [
-      { id: 'pixel-art', label: 'Pixel Art', icon: pencilIcon, component: PixelArtApp, defaultSize: { width: 1100, height: 760 } },
-      { id: 'noise', label: 'Noise', icon: screenFlavorIcon, component: NoiseApp, defaultSize: { width: 1000, height: 700 } },
+      { id: 'pixel-art', label: 'Pixel Art', icon: pencilIcon, component: PixelArtApp, defaultSize: { width: 1100, height: 760 }, provides: ['palette'] },
+      { id: 'noise', label: 'Noise', icon: screenFlavorIcon, component: NoiseApp, defaultSize: { width: 1000, height: 700 }, provides: ['live-video'] },
       { id: 'image-tools', label: 'Image Tools', icon: imageToolsIcon, component: ImageToolsApp, defaultSize: { width: 1100, height: 760 } },
-      { id: 'color-palette', label: 'Color Palette', icon: colorPaletteIcon, component: ColorPaletteApp, defaultSize: { width: 960, height: 680 }, accepts: ['palette'] },
-      { id: 'dither', label: 'Dither', icon: gradientIcon, component: DitherApp, defaultSize: { width: 1100, height: 760 }, accepts: ['frame-source', 'palette'] },
-      { id: 'p5-sketch', label: 'p5 Sketch', icon: curveIcon, component: P5SketchApp, defaultSize: { width: 1200, height: 800 } },
+      { id: 'color-palette', label: 'Color Palette', icon: colorPaletteIcon, component: ColorPaletteApp, defaultSize: { width: 680, height: 680 }, provides: ['palette'] },
+      { id: 'dither', label: 'Dither', icon: gradientIcon, component: DitherApp, defaultSize: { width: 1100, height: 760 } },
+      { id: 'p5-sketch', label: 'p5 Sketch', icon: curveIcon, component: P5SketchApp, defaultSize: { width: 1200, height: 800 }, provides: ['live-video'] },
     ],
   },
   {
@@ -64,15 +58,6 @@ export const apps: AppDefinition[] = [
       { id: 'typography', label: 'Typography', icon: documentIcon, component: TypographyApp },
       { id: 'ui-components', label: 'UI Components', icon: documentIcon, component: UiComponentsApp, windowMaxWidth: 760 },
       { id: 'file-standard', label: 'Files', icon: documentIcon, component: FileStandardApp, windowMaxWidth: 760 },
-      {
-        id: 'connections',
-        label: 'Connections',
-        children: [
-          { id: 'source', label: 'Demo Source', icon: documentIcon, component: DemoSourceApp, provides: ['palette', 'live-video'] },
-          { id: 'palette', label: 'Demo Palette', icon: documentIcon, component: DemoPaletteApp, provides: ['palette'] },
-          { id: 'effect', label: 'Demo Effect', icon: documentIcon, component: DemoEffectApp },
-        ],
-      },
     ],
   },
 ]
@@ -110,7 +95,5 @@ function leavesWhere(matches: (node: AppDefinition) => boolean): { path: string;
   walk(apps, '')
   return found
 }
-
-export const appsAccepting = (type: AppMessageType) => leavesWhere((node) => node.accepts?.includes(type) ?? false)
 
 export const appsProviding = (type: ChannelType) => leavesWhere((node) => node.provides?.includes(type) ?? false)

@@ -10,15 +10,12 @@ export type ChannelType = keyof ChannelData
 
 export const CHANNELS: {
   [T in ChannelType]: {
-    /** Introduces the source's name in a connected slot. */
-    verb: string
     /** Whether two published values are the same, so republishing one doesn't update anything. */
     same: (a: ChannelData[T], b: ChannelData[T]) => boolean
   }
 } = {
   palette: {
-    verb: 'Synced with',
     same: (a, b) => a.length === b.length && a.every((color, i) => color.hex === b[i].hex && color.weight === b[i].weight),
   },
-  'live-video': { verb: 'Live from', same: (a, b) => a === b },
+  'live-video': { same: (a, b) => a === b },
 }
